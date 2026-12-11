@@ -170,6 +170,9 @@ select.inp{appearance:none;-webkit-appearance:none}
 .rep{display:inline-block;margin-top:12px;padding:6px 14px;border-radius:999px;background:var(--acc);color:#1b1630;font-weight:700;animation:pop .4s ease-out}
 @keyframes up{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
 @keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+.chk{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:600;padding:8px 0 6px;cursor:pointer}
+.chk input{width:24px;height:24px;margin:0;accent-color:var(--acc);flex:none}
+.rlocked{opacity:.45}
 </style>
 </head>
 <body>
@@ -680,24 +683,29 @@ function pairWheels(){
   return S.botLast.wheels.slice(0,S.botLast.n).map(c=>c.players.split('\n').map(s=>({text:s})));
 }
 function namesMap(items){const m=new Map();items.forEach(it=>{const k=norm(it);if(k&&!m.has(k))m.set(k,String(it.text).trim())});return m}
+// editor de parejas: se pinta dentro de "box". Bloqueado (modo secreto) = se ve, pero no se puede cambiar
+function mountRules(box,locked){
+  const draw=()=>{
+    const ws=pairWheels(),L=namesMap(ws[0]||[]),Rm=namesMap(ws[1]||ws[0]||[]);
+    const o=m=>[...m].map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');
+    const dis=locked?' disabled':'';
+    box.classList.toggle('rlocked',!!locked);
+    box.innerHTML=`<div class="row" style="margin-top:0"><select class="inp" id="rA"${dis}>${o(L)}</select><select class="inp" id="rB"${dis}>${o(Rm)}</select><button class="btn primary" id="rAdd" style="flex:none;width:52px"${dis}>+</button></div>
+      <div class="plist">${S.pairs.map((p,i)=>`<button class="prow" data-i="${i}"${dis}><span>${esc(p.la)}</span><span>${esc(p.lb)}</span><span class="px">✕</span></button>`).join('')}</div>`;
+    if(locked)return;
+    $('#rAdd',box).onclick=()=>{
+      const a=$('#rA',box).value,b=$('#rB',box).value;
+      if(!a||!b||a===b)return;
+      if(S.pairs.some(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a)))return;
+      S.pairs.push({a,b,la:L.get(a),lb:Rm.get(b)});persist();draw();
+    };
+    $$('.prow',box).forEach(r=>r.onclick=()=>{S.pairs.splice(+r.dataset.i,1);persist();draw()});
+  };
+  draw();
+}
 function openRules(){
   if(S.secret)return;
-  openModal(sh=>{
-    const draw=()=>{
-      const ws=pairWheels(),L=namesMap(ws[0]||[]),Rm=namesMap(ws[1]||ws[0]||[]);
-      const o=m=>[...m].map(([k,l])=>`<option value="${esc(k)}">${esc(l)}</option>`).join('');
-      sh.innerHTML=`<div class="row" style="margin-top:0"><select class="inp" id="rA">${o(L)}</select><select class="inp" id="rB">${o(Rm)}</select><button class="btn primary" id="rAdd" style="flex:none;width:52px">+</button></div>
-        <div class="plist">${S.pairs.map((p,i)=>`<button class="prow" data-i="${i}"><span>${esc(p.la)}</span><span>${esc(p.lb)}</span><span class="px">✕</span></button>`).join('')}</div>`;
-      $('#rAdd',sh).onclick=()=>{
-        const a=$('#rA',sh).value,b=$('#rB',sh).value;
-        if(!a||!b||a===b)return;
-        if(S.pairs.some(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a)))return;
-        S.pairs.push({a,b,la:L.get(a),lb:Rm.get(b)});persist();draw();
-      };
-      $$('.prow',sh).forEach(r=>r.onclick=()=>{S.pairs.splice(+r.dataset.i,1);persist();draw()});
-    };
-    draw();
-  },{centered:true});
+  openModal(sh=>mountRules(sh,false),{centered:true});
 }
 // puntito del color de las tarjetas a la izquierda del título = No juntar activado
 let pLast=0;
@@ -723,21 +731,17 @@ function renderPDot(){$('#pDot').classList.toggle('on',!!S.pairsOn)}
 // pero los bloqueos siguen funcionando. Las marcas ya hechas se quedan; solo que la derecha de GIRAR deja de usarlas.
 // Abrir el menú: tecla J (ordenador) · móvil: doble toque rápido en 🔊 y, justo después, doble toque rápido en el título.
 const MUTE_DT=200, TITLE_DT=200, GAP_MAX=500; // milisegundos (entre los dos toques de cada doble toque · pausa entre los dos dobles toques)
-function secretMenuOpen(){return !$('#modal').classList.contains('hidden')&&!!$('#sMode')}
+function secretMenuOpen(){return !$('#modal').classList.contains('hidden')&&!!$('#sCheck')}
 function openSecretMenu(){
   openModal(sh=>{
-    const draw=()=>{
-      sh.innerHTML=`<h2>Modo secreto</h2>
-        <div class="seg" id="sMode"><button data-v="0">Normal</button><button data-v="1">Secreto</button></div>
-        <p class="muted" style="margin:0 0 4px">Con el modo secreto no se puede cambiar nada de lo escondido. Los bloqueos siguen funcionando.</p>
-        <button class="btn block" id="sRules" ${S.secret?'disabled':''}>🚫 No juntar</button>`;
-      $$('#sMode button',sh).forEach(b=>{
-        b.classList.toggle('on',(+b.dataset.v===1)===!!S.secret);
-        b.onclick=()=>{S.secret=+b.dataset.v===1;persist();sfx.click();draw()};
-      });
-      $('#sRules',sh).onclick=()=>{if(!S.secret)openRules()};
-    };
-    draw();
+    sh.innerHTML=`<h2>Modo secreto</h2>
+      <label class="chk"><input type="checkbox" id="sCheck"${S.secret?' checked':''}><span>Activar el modo secreto</span></label>
+      <p class="muted" style="margin:0 0 14px">Con el modo secreto no se puede cambiar nada de lo escondido. Los bloqueos siguen funcionando.</p>
+      <label class="lbl">No juntar</label>
+      <div id="sRulesBox"></div>`;
+    const box=$('#sRulesBox',sh);
+    mountRules(box,!!S.secret);
+    $('#sCheck',sh).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();mountRules(box,S.secret)};
   },{centered:true});
 }
 // ordenador: tecla J
