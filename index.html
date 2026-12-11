@@ -213,7 +213,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 
 /* ---------- estado ---------- */
 function defaultState(){return{
-  games:[],muted:false,log:[],bot:null,pairs:[],pairsOn:true,lastExport:0,
+  games:[],muted:false,log:[],bot:null,pairs:[],pairsOn:true,secret:false,lastExport:0,
   botLast:{n:1,wheels:[{name:'Ruleta 1',players:'',rej:2},{name:'Ruleta 2',players:'',rej:5}]}
 }}
 const KEY='ruleta_app_v1';
@@ -380,7 +380,7 @@ function spinWheels(wheels,useMarks,done){
   requestAnimationFrame(frame);
 }
 
-// mitad derecha del botón GIRAR = usa los gajos marcados; mitad izquierda = normal
+// mitad derecha del botón GIRAR = usa los gajos marcados; mitad izquierda = normal (con el modo secreto activado no usa las marcas)
 function rightHalf(e){const r=e.currentTarget.getBoundingClientRect();return e.clientX>r.left+r.width/2}
 
 /* ---------- vista Botella ---------- */
@@ -508,7 +508,7 @@ function askWho(res,entry){
     const f=$('#wForce',sh);if(f)f.onclick=()=>{S.bot.done++;entry.out='✅ Cumplido (sin rechazos)';setRound(entry,'si');persist();renderLog();renderScore();sfx.yes();closeModal()};
   },{dismiss:false,centered:true});
 }
-$('#spinBot').onclick=e=>spinBot(rightHalf(e));
+$('#spinBot').onclick=e=>spinBot(rightHalf(e)&&!S.secret);
 // rechazos totales de cada persona (puede cambiarse a mitad de partida)
 function tot(p,w){return p.tot!=null?p.tot:w.max}
 $('#bRej').onclick=()=>{
@@ -654,7 +654,7 @@ function segmentPress(box,w){
   let t=null,sx=0,sy=0;
   const cancel=()=>{clearTimeout(t);t=null};
   box.addEventListener('pointerdown',e=>{
-    if(spinning||!w.items.length)return;
+    if(spinning||S.secret||!w.items.length)return;
     cancel();sx=e.clientX;sy=e.clientY;
     t=setTimeout(()=>{
       t=null;
@@ -681,6 +681,7 @@ function pairWheels(){
 }
 function namesMap(items){const m=new Map();items.forEach(it=>{const k=norm(it);if(k&&!m.has(k))m.set(k,String(it.text).trim())});return m}
 function openRules(){
+  if(S.secret)return;
   openModal(sh=>{
     const draw=()=>{
       const ws=pairWheels(),L=namesMap(ws[0]||[]),Rm=namesMap(ws[1]||ws[0]||[]);
@@ -701,7 +702,7 @@ function openRules(){
 // puntito del color de las tarjetas a la izquierda del título = No juntar activado
 let pLast=0;
 function pairsTap(){
-  if(spinning)return;
+  if(spinning||S.secret)return;
   const n=Date.now();
   if(n-pLast<400){pLast=0;S.pairsOn=!S.pairsOn;persist();renderPDot()}else pLast=n;
 }
@@ -715,6 +716,61 @@ function renderPDot(){$('#pDot').classList.toggle('on',!!S.pairsOn)}
     if(wasLong){wasLong=false;return}
     pairsTap();
   });
+})();
+
+/* ---------- Modo secreto (menú escondido) ---------- */
+// Con el modo secreto activado no se puede cambiar nada de lo escondido (marcar gajos, No juntar),
+// pero los bloqueos siguen funcionando. Las marcas ya hechas se quedan; solo que la derecha de GIRAR deja de usarlas.
+// Abrir el menú: tecla J (ordenador) · móvil: doble toque rápido en 🔊 y, justo después, doble toque rápido en el título.
+const MUTE_DT=200, TITLE_DT=200, GAP_MAX=500; // milisegundos (entre los dos toques de cada doble toque · pausa entre los dos dobles toques)
+function secretMenuOpen(){return !$('#modal').classList.contains('hidden')&&!!$('#sMode')}
+function openSecretMenu(){
+  openModal(sh=>{
+    const draw=()=>{
+      sh.innerHTML=`<h2>Modo secreto</h2>
+        <div class="seg" id="sMode"><button data-v="0">Normal</button><button data-v="1">Secreto</button></div>
+        <p class="muted" style="margin:0 0 4px">Con el modo secreto no se puede cambiar nada de lo escondido. Los bloqueos siguen funcionando.</p>
+        <button class="btn block" id="sRules" ${S.secret?'disabled':''}>🚫 No juntar</button>`;
+      $$('#sMode button',sh).forEach(b=>{
+        b.classList.toggle('on',(+b.dataset.v===1)===!!S.secret);
+        b.onclick=()=>{S.secret=+b.dataset.v===1;persist();sfx.click();draw()};
+      });
+      $('#sRules',sh).onclick=()=>{if(!S.secret)openRules()};
+    };
+    draw();
+  },{centered:true});
+}
+// ordenador: tecla J
+document.addEventListener('keydown',e=>{
+  if(((e.key||'').toLowerCase())!=='j'||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+  const t=e.target;
+  if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return; // escribiendo nombres: no
+  if(secretMenuOpen()){closeModal();return}
+  if(spinning||!$('#modal').classList.contains('hidden'))return;
+  openSecretMenu();
+});
+// móvil: doble toque (<0,2 s) en 🔊 → como mucho 0,5 s después → doble toque (<0,2 s) en el título
+(function(){
+  const hit=(el,x,y,pad)=>{const r=el.getBoundingClientRect();return x>=r.left-pad&&x<=r.right+pad&&y>=r.top-pad&&y<=r.bottom+pad};
+  let st=0,last=0,swallow=0; // st: 0 nada · 1 un toque en 🔊 · 2 doble toque en 🔊 hecho · 3 un toque en el título
+  document.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    const n=performance.now(),x=e.clientX,y=e.clientY;
+    if(hit($('#muteBtn'),x,y,4)){st=(st===1&&n-last<MUTE_DT)?2:1;last=n;return}
+    if(hit($('#title'),x,y,8)){
+      if(st===2&&n-last<=GAP_MAX){st=3;last=n;swallow=n+600;e.stopPropagation();return}
+      if(st===3&&n-last<TITLE_DT){
+        st=0;swallow=n+600;e.stopPropagation();
+        if(!spinning){ensureAudio();openSecretMenu()}
+        return;
+      }
+    }
+    st=0;
+  },true);
+  // los toques del título que forman parte del gesto no hacen nada más (ni cierran el registro, ni activan No juntar)
+  document.addEventListener('click',e=>{
+    if(performance.now()<swallow&&hit($('#title'),e.clientX,e.clientY,8)){e.stopPropagation();e.preventDefault()}
+  },true);
 })();
 
 /* ---------- modal y avisos ---------- */
