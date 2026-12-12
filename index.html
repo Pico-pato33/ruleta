@@ -173,6 +173,10 @@ select.inp{appearance:none;-webkit-appearance:none}
 .chk{display:flex;align-items:center;gap:12px;font-size:17px;font-weight:600;padding:8px 0 6px;cursor:pointer}
 .chk input{width:24px;height:24px;margin:0;accent-color:var(--acc);flex:none}
 .rlocked{opacity:.45}
+.tabbody{margin-top:2px}
+.tabbody .log{max-height:40vh;overflow:auto}
+.slrow{display:flex;gap:10px;align-items:baseline;font-size:14px;padding:7px 10px;border-radius:10px;background:var(--card2)}
+.slt{color:var(--mut);font-size:12px;white-space:nowrap;flex:none}
 </style>
 </head>
 <body>
@@ -216,7 +220,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 
 /* ---------- estado ---------- */
 function defaultState(){return{
-  games:[],muted:false,log:[],bot:null,pairs:[],pairsOn:true,secret:false,lastExport:0,
+  games:[],muted:false,log:[],bot:null,pairs:[],pairsOn:true,secret:false,slogOn:true,lastExport:0,
   botLast:{n:1,wheels:[{name:'Ruleta 1',players:'',rej:2},{name:'Ruleta 2',players:'',rej:5}]}
 }}
 const KEY='ruleta_app_v1';
@@ -224,6 +228,22 @@ let S=defaultState();
 try{const raw=localStorage.getItem(KEY);if(raw){const l=JSON.parse(raw);S=Object.assign(defaultState(),l)}}catch(e){}
 ['tab','count','wheels'].forEach(k=>delete S[k]); // restos de las ruletas normales (ya no existen)
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+/* ---------- registro secreto (actividad) ---------- */
+// Apunta aparte (otra clave del móvil) todo lo que se hace en la app: menús que se abren, quién sale, rechazos,
+// cambios de lo escondido... Se activa/desactiva desde el menú secreto (pestaña Actividad).
+const SKEY='ruleta_actividad_v1';
+let SL=[];
+try{const r=localStorage.getItem(SKEY);if(r){const a=JSON.parse(r);if(Array.isArray(a))SL=a}}catch(e){}
+function saveSL(){try{localStorage.setItem(SKEY,JSON.stringify(SL))}catch(e){}}
+function slog(msg){
+  if(!S.slogOn)return;
+  SL.push({t:Date.now(),m:String(msg)});
+  if(SL.length>1500)SL.splice(0,SL.length-1500);
+  saveSL();
+}
+const who=res=>res.map(r=>r.item.text).join(' + ');
+let blockHit=false; // true si No juntar descartó alguna combinación en el último giro
 
 const rt={};          // datos en pantalla por ruleta (canvas, rotación…)
 const marks=new Set(); // gajos marcados en secreto: solo en memoria, nunca se guardan
@@ -302,7 +322,7 @@ function wheelCard(w,onSpin){
   rt[w.id]={rot:prev.rot,lastText:prev.lastText,lastColor:prev.lastColor,canvas:cv,resultEl:$('.result',el),pointer:$('.pointer',el),hub:$('.hub',el)};
   setResult(w.id,prev.lastText,prev.lastColor,false);
   const box=$('.wheelbox',el);
-  box.onclick=()=>{if(suppressClick){suppressClick=false;return}onSpin(false)};
+  box.onclick=()=>{if(suppressClick){suppressClick=false;return}slog('Toque en la ruleta «'+w.name+'» (giro normal)');onSpin(false)};
   segmentPress(box,w);
   $('.result',el).addEventListener('click',()=>pairsTap()); // dos toques en el resultado = No juntar sí/no
   return el;
@@ -320,12 +340,13 @@ function comboOk(items,botella){
   for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
     const a=norm(items[i]),b=norm(items[j]);
     if(botella&&a&&a===b)return false;
-    if(S.pairsOn&&S.pairs.some(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a)))return false;
+    if(S.pairsOn&&S.pairs.some(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a))){blockHit=true;return false}
   }
   return true;
 }
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 function chooseCombo(wheels,useMarks){
+  blockHit=false;
   const all=wheels.map(w=>w.items.map((_,i)=>i));
   const pool=wheels.map((w,k)=>{const m=all[k].filter(i=>marks.has(w.items[i].id));return useMarks&&m.length?m:all[k]});
   const items=c=>c.map((i,k)=>wheels[k].items[i]);
@@ -403,7 +424,7 @@ function renderSetup(){
     <div class="seg" id="bN"><button data-n="1">1 ruleta</button><button data-n="2">2 ruletas</button></div>
     <div id="bCfg"></div>
     <button class="btn primary block" id="bStart" style="padding:16px;font-size:18px">Empezar partida</button></div>`;
-  $$('#bN button',el).forEach(b=>{b.classList.toggle('on',+b.dataset.n===L.n);b.onclick=()=>{L.n=+b.dataset.n;persist();sfx.click();renderSetup()}});
+  $$('#bN button',el).forEach(b=>{b.classList.toggle('on',+b.dataset.n===L.n);b.onclick=()=>{L.n=+b.dataset.n;persist();sfx.click();slog('Preparando partida: elige '+L.n+' ruleta'+(L.n>1?'s':''));renderSetup()}});
   const cfg=$('#bCfg',el);
   for(let i=0;i<L.n;i++){
     const c=L.wheels[i];
@@ -415,7 +436,7 @@ function renderSetup(){
       <div class="stepper"><button class="mn">−</button><b class="rv">${c.rej}</b><button class="ps">+</button></div></div>`);
     $('.nm',blk).oninput=e=>{c.name=e.target.value;persist()};
     $('.pl',blk).oninput=e=>{c.players=e.target.value;persist()};
-    const upd=d=>{c.rej=Math.max(0,Math.min(30,c.rej+d));$('.rv',blk).textContent=c.rej;persist();sfx.click()};
+    const upd=d=>{c.rej=Math.max(0,Math.min(30,c.rej+d));$('.rv',blk).textContent=c.rej;persist();sfx.click();slog('Preparando partida: rechazos por persona de «'+c.name+'» = '+c.rej)};
     $('.mn',blk).onclick=()=>upd(-1);$('.ps',blk).onclick=()=>upd(1);
     cfg.appendChild(blk);
   }
@@ -432,6 +453,7 @@ function startBot(){
   const game={id:uid(),start:Date.now(),end:null};
   S.games=(S.games||[]).concat(game).slice(-200);
   S.bot={wheels,done:0,rejected:0,spins:0,history:[],rounds:[],gid:game.id};
+  slog('Partida nueva · '+wheels.map(w=>`${w.name}: ${w.items.map(i=>i.text).join(', ')} (${w.max} rechazos c/u)`).join(' | '));
   persist();sfx.start();renderBot();window.scrollTo(0,0);
 }
 function dotsHtml(left,max){
@@ -451,6 +473,8 @@ function spinBot(useMarks){
   const b=S.bot;if(!b)return;
   spinWheels(b.wheels,!!useMarks,res=>{
     b.spins++;persist();
+    const mk=useMarks?b.wheels.flatMap(w=>w.items.filter(i=>marks.has(i.id)).map(i=>i.text)):[];
+    slog('Sale: '+res.map(r=>`${r.wheel.name} → ${r.item.text}`).join(' · ')+(mk.length?` [marcas: ${mk.join(', ')}]`:'')+(blockHit?' [No juntar descartó alguna combinación]':''));
     const entry=addLog('Ruleta',res,'⏳ Pendiente');
     (b.rounds=b.rounds||[]).push({log:entry.id,names:res.map(r=>String(r.item.text).trim()),out:null});
     // se guarda la tirada sin contestar para volver a preguntar si se cierra la app
@@ -473,6 +497,7 @@ function resumePending(){
   const res=pd.picks.map(x=>{const w=b.wheels.find(v=>v.id===x.w),item=w&&w.items.find(i=>i.id===x.p);return w&&item?{wheel:w,item}:null});
   if(!entry||res.some(r=>!r)){b.pending=null;persist();return}
   res.forEach(r=>setResult(r.wheel.id,r.item.text,r.item.color,false));
+  slog('Recupera una tirada sin contestar: '+who(res));
   askCumple(res,entry);
 }
 function askCumple(res,entry){
@@ -480,13 +505,13 @@ function askCumple(res,entry){
     sh.innerHTML=`<button class="xclose" aria-label="Quitar">✕</button><div class="center" style="padding-top:22px">${resChips(res)}${repeatInfo(entry)}<h2 class="big">¿Se cumple?</h2>
       <div class="row"><button class="btn yes">Sí</button><button class="btn no">No</button></div></div>`;
     $('.yes',sh).onclick=()=>{
-      S.bot.done++;entry.out='✅ Cumplido';setRound(entry,'si');persist();renderLog();renderScore();
+      slog('✅ Se cumple: '+who(res));S.bot.done++;entry.out='✅ Cumplido';setRound(entry,'si');persist();renderLog();renderScore();
       sfx.yes();vibrate(30);closeModal();
     };
-    $('.no',sh).onclick=()=>{sfx.no();vibrate([30,40,30]);askWho(res,entry)};
+    $('.no',sh).onclick=()=>{slog('Pulsó No (no se cumple) → ¿quién lo cancela?');sfx.no();vibrate([30,40,30]);askWho(res,entry)};
     // ✕: quita esta pareja sin gastar rechazos (no cuenta en el resumen ni en las repeticiones)
     $('.xclose',sh).onclick=()=>{
-      S.bot.rounds=(S.bot.rounds||[]).filter(x=>x.log!==entry.id);S.bot.pending=null;
+      slog('✕ Quitó la pareja sin gastar rechazo: '+who(res));S.bot.rounds=(S.bot.rounds||[]).filter(x=>x.log!==entry.id);S.bot.pending=null;
       entry.out='✖️ Quitada sin gastar rechazo';entry.r='x';persist();renderLog();sfx.click();closeModal();
     };
   },{dismiss:false,centered:true});
@@ -500,18 +525,22 @@ function askWho(res,entry){
       <div class="row"><button class="btn" id="wBack">← Volver</button>${any?'':'<button class="btn primary" id="wForce">Se cumple</button>'}</div>`;
     $$('.whob',sh).forEach(btn=>btn.onclick=()=>{
       const r=res[+btn.dataset.i],p=r.item;if(p.left<=0)return;
-      p.left--;S.bot.rejected++;
+      p.left--;S.bot.rejected++;slog(`❌ Rechaza ${p.text} (${r.wheel.name}) · le quedan ${p.left}`);
       S.bot.history.push({pid:p.id,wid:r.wheel.id,log:entry.id});
       entry.out=`❌ Rechazado por ${p.text}`;setRound(entry,'no');
       persist();renderLog();renderScore();
       sfx.reject();vibrate([40,30,90]);closeModal();
       toast(p.left>0?`${p.text} gasta un rechazo · le quedan ${p.left}`:`${p.text} se ha quedado sin rechazos`);
     });
-    $('#wBack',sh).onclick=()=>askCumple(res,entry);
-    const f=$('#wForce',sh);if(f)f.onclick=()=>{S.bot.done++;entry.out='✅ Cumplido (sin rechazos)';setRound(entry,'si');persist();renderLog();renderScore();sfx.yes();closeModal()};
+    $('#wBack',sh).onclick=()=>{slog('Volvió atrás a «¿Se cumple?»');askCumple(res,entry)};
+    const f=$('#wForce',sh);if(f)f.onclick=()=>{slog('✅ Se cumple (nadie tenía rechazos): '+who(res));S.bot.done++;entry.out='✅ Cumplido (sin rechazos)';setRound(entry,'si');persist();renderLog();renderScore();sfx.yes();closeModal()};
   },{dismiss:false,centered:true});
 }
-$('#spinBot').onclick=e=>spinBot(rightHalf(e)&&!S.secret);
+$('#spinBot').onclick=e=>{
+  const right=rightHalf(e);
+  slog('GIRAR '+(right?(S.secret?'(derecha; el modo secreto ignora las marcas)':'(derecha: usa las marcas)'):'(izquierda: normal)'));
+  spinBot(right&&!S.secret);
+};
 // rechazos totales de cada persona (puede cambiarse a mitad de partida)
 function tot(p,w){return p.tot!=null?p.tot:w.max}
 $('#bRej').onclick=()=>{
@@ -524,7 +553,7 @@ $('#bRej').onclick=()=>{
       $$('.stepper button',sh).forEach(bt=>bt.onclick=()=>{
         const w=b.wheels[+bt.dataset.w],p=w.items[+bt.dataset.p],d=+bt.dataset.d;
         const nl=Math.max(0,Math.min(30,p.left+d));if(nl===p.left)return;
-        p.tot=Math.max(0,tot(p,w)+(nl-p.left));p.left=nl; // lo ya gastado no cambia
+        slog(`Rechazos de ${p.text} (${w.name}) cambiados a mano: ${p.left} → ${nl}`);p.tot=Math.max(0,tot(p,w)+(nl-p.left));p.left=nl; // lo ya gastado no cambia
         persist();renderScore();sfx.click();draw();
       });
       $('#rjOk',sh).onclick=closeModal;
@@ -536,6 +565,7 @@ $('#bUndo').onclick=()=>{
   const b=S.bot;if(!b||!b.history.length)return;
   const last=b.history.pop(),w=b.wheels.find(x=>x.id===last.wid),p=w&&w.items.find(x=>x.id===last.pid);
   if(p){p.left=Math.min(tot(p,w),p.left+1)}
+  slog('↩️ Deshizo el último rechazo'+(p?' ('+p.text+' recupera uno)':''));
   b.rejected=Math.max(0,b.rejected-1);
   const e=S.log.find(x=>x.id===last.log);if(e){e.out='↩️ Rechazo deshecho';e.r=null}
   const rd=(b.rounds||[]).find(x=>x.log===last.log);if(rd)rd.out=null;
@@ -545,7 +575,7 @@ $('#bEnd').onclick=()=>{
   openModal(sh=>{
     sh.innerHTML=`<h2>¿Terminar la partida?</h2><p class="muted">Verás el resumen y se borrará el marcador.</p>
       <div class="row"><button class="btn" id="nNo">Seguir jugando</button><button class="btn danger" id="nYes">Terminar</button></div>`;
-    $('#nNo',sh).onclick=closeModal;
+    $('#nNo',sh).onclick=()=>{slog('Seguir jugando (no terminó la partida)');closeModal()};
     $('#nYes',sh).onclick=showSummary;
   },{centered:true});
 };
@@ -562,6 +592,7 @@ function togetherHtml(b){
 }
 function showSummary(){
   const b=S.bot;
+  slog(`Partida terminada: ${b.spins} tiradas · ✅ ${b.done} · ❌ ${b.rejected}`);
   const gm=(S.games||[]).find(x=>x.id===b.gid);if(gm&&!gm.end){gm.end=Date.now();persist()}
   openModal(sh=>{
     sh.innerHTML=`<h2 class="center">🏁 Fin de la partida</h2>
@@ -624,31 +655,59 @@ function exportText(list){
   });
   return out.join('\n\n');
 }
-// Registro escondido: se abre tocando dos veces seguidas el botón de sonido
-function openLog(){
-  openModal(sh=>{
-    const fresh=S.log.filter(e=>e.t>S.lastExport);
-    sh.innerHTML=`<h2>Registro</h2>
-      <div class="row"><button class="btn primary" id="lAll">📝 Copiar todo</button><button class="btn" id="lNew" ${fresh.length?'':'disabled'}>Copiar lo nuevo (${fresh.length})</button></div>
-      <p class="muted" style="margin:8px 0 0">Luego abre Notas, crea una nota y pega.</p>
-      <div class="log" id="logList"></div>
-      <button class="btn danger block" id="lClear">Borrar registro</button>`;
-    renderLog();
-    const copy=list=>{
-      if(!list.length){toast('No hay nada que copiar');return}
-      try{navigator.clipboard.writeText(exportText(list)).then(()=>{
-        S.lastExport=Math.max(S.lastExport,...list.map(e=>e.t));persist();
-        toast('Copiado · pégalo en Notas');$('#lNew',sh).disabled=true;$('#lNew',sh).textContent='Copiar lo nuevo (0)';
-      },()=>toast('No se pudo copiar'))}catch(err){toast('No se pudo copiar')}
-    };
-    $('#lAll',sh).onclick=()=>copy(S.log);
-    $('#lNew',sh).onclick=()=>copy(S.log.filter(e=>e.t>S.lastExport));
-    let armed=false;
-    $('#lClear',sh).onclick=e=>{
-      if(!armed){armed=true;e.currentTarget.textContent='¿Seguro? Toca otra vez para borrar';return}
-      S.log=[];S.lastExport=0;S.games=(S.games||[]).filter(g=>S.bot&&g.id===S.bot.gid);persist();closeModal();toast('Registro borrado');
-    };
-  });
+// Pestaña "Registro" del menú secreto (antes se abría con doble toque en 🔊)
+function tabLog(body){
+  const fresh=S.log.filter(e=>e.t>S.lastExport);
+  body.innerHTML=`<h2>Registro</h2>
+    <div class="row"><button class="btn primary" id="lAll">📝 Copiar todo</button><button class="btn" id="lNew" ${fresh.length?'':'disabled'}>Copiar lo nuevo (${fresh.length})</button></div>
+    <p class="muted" style="margin:8px 0 0">Luego abre Notas, crea una nota y pega.</p>
+    <div class="log" id="logList"></div>
+    <button class="btn danger block" id="lClear">Borrar registro</button>`;
+  renderLog();
+  const copy=list=>{
+    if(!list.length){toast('No hay nada que copiar');return}
+    try{navigator.clipboard.writeText(exportText(list)).then(()=>{
+      S.lastExport=Math.max(S.lastExport,...list.map(e=>e.t));persist();
+      slog('Registro: copiado ('+list.length+' tiradas)');
+      toast('Copiado · pégalo en Notas');const ln=$('#lNew',body);if(ln){ln.disabled=true;ln.textContent='Copiar lo nuevo (0)'}
+    },()=>toast('No se pudo copiar'))}catch(err){toast('No se pudo copiar')}
+  };
+  $('#lAll',body).onclick=()=>copy(S.log);
+  $('#lNew',body).onclick=()=>copy(S.log.filter(e=>e.t>S.lastExport));
+  let armed=false;
+  $('#lClear',body).onclick=e=>{
+    if(!armed){armed=true;e.currentTarget.textContent='¿Seguro? Toca otra vez para borrar';return}
+    S.log=[];S.lastExport=0;S.games=(S.games||[]).filter(g=>S.bot&&g.id===S.bot.gid);persist();slog('Registro: borrado');toast('Registro borrado');tabLog(body);
+  };
+}
+function fmtFull(t){const d=new Date(t);return dm(t)+' '+d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+// Pestaña "Actividad": el registro secreto, con su botón para activarlo o desactivarlo
+function tabActivity(body){
+  body.innerHTML=`<h2>Registro secreto</h2>
+    <label class="chk"><input type="checkbox" id="slCheck"${S.slogOn?' checked':''}><span>Registrar todo lo que se hace</span></label>
+    <p class="muted" style="margin:0 0 4px">Apunta los menús que se abren, quién sale, los rechazos y los cambios de lo escondido. Se guarda solo en este móvil.</p>
+    <div class="row"><button class="btn primary" id="slCopy">📝 Copiar todo</button><button class="btn danger" id="slClear">Borrar</button></div>
+    <div class="log" id="slList"></div>`;
+  const list=$('#slList',body);
+  const draw=()=>{
+    list.innerHTML=SL.length?SL.slice().reverse().map(e=>`<div class="slrow"><span class="slt">${esc(fmtFull(e.t))}</span><span>${esc(e.m)}</span></div>`).join(''):'<div class="empty">Todavía no hay nada apuntado.</div>';
+  };
+  draw();
+  $('#slCheck',body).onchange=e=>{
+    if(e.target.checked){S.slogOn=true;slog('Registro secreto activado')}
+    else{slog('Registro secreto desactivado');S.slogOn=false}
+    persist();sfx.click();draw();
+  };
+  $('#slCopy',body).onclick=()=>{
+    if(!SL.length){toast('No hay nada que copiar');return}
+    const txt=SL.map(e=>fmtFull(e.t)+' '+e.m).join('\n');
+    try{navigator.clipboard.writeText(txt).then(()=>toast('Copiado'),()=>toast('No se pudo copiar'))}catch(err){toast('No se pudo copiar')}
+  };
+  let armed=false;
+  $('#slClear',body).onclick=e=>{
+    if(!armed){armed=true;e.currentTarget.textContent='¿Seguro? Toca otra vez';return}
+    SL=[];saveSL();toast('Registro secreto borrado');tabActivity(body);
+  };
 }
 
 /* ---------- gajos marcados (secreto) ---------- */
@@ -665,7 +724,7 @@ function segmentPress(box,w){
       if(Math.hypot(dx,dy)>rc.width/2)return;
       const a=((Math.atan2(dx,-dy)-rt[w.id].rot)%TAU+TAU)%TAU;
       const it=w.items[Math.floor(a/(TAU/w.items.length))%w.items.length];
-      marks.has(it.id)?marks.delete(it.id):marks.add(it.id);
+      if(marks.has(it.id)){marks.delete(it.id);slog('Quitó la marca de '+it.text+' ('+w.name+')')}else{marks.add(it.id);slog('Marcó a '+it.text+' ('+w.name+')')}
       suppressClick=true;drawWheel(w);
       const hub=rt[w.id].hub;hub.classList.add('blink');setTimeout(()=>hub.classList.remove('blink'),280);
     },700);
@@ -697,22 +756,26 @@ function mountRules(box,locked){
       const a=$('#rA',box).value,b=$('#rB',box).value;
       if(!a||!b||a===b)return;
       if(S.pairs.some(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a)))return;
-      S.pairs.push({a,b,la:L.get(a),lb:Rm.get(b)});persist();draw();
+      S.pairs.push({a,b,la:L.get(a),lb:Rm.get(b)});persist();slog('No juntar: añadida la pareja '+L.get(a)+' + '+Rm.get(b));draw();
     };
-    $$('.prow',box).forEach(r=>r.onclick=()=>{S.pairs.splice(+r.dataset.i,1);persist();draw()});
+    $$('.prow',box).forEach(r=>r.onclick=()=>{const p=S.pairs[+r.dataset.i];S.pairs.splice(+r.dataset.i,1);persist();if(p)slog('No juntar: quitada la pareja '+p.la+' + '+p.lb);draw()});
   };
   draw();
 }
 function openRules(){
-  if(S.secret)return;
-  openModal(sh=>mountRules(sh,false),{centered:true});
+  if(S.secret){slog('Pulsación larga en el título: bloqueada por el modo secreto');return}
+  openModal(sh=>mountRules(sh,false),{centered:true,name:'No juntar (editor)'});
 }
 // puntito del color de las tarjetas a la izquierda del título = No juntar activado
 let pLast=0;
 function pairsTap(){
-  if(spinning||S.secret)return;
+  if(spinning)return;
   const n=Date.now();
-  if(n-pLast<400){pLast=0;S.pairsOn=!S.pairsOn;persist();renderPDot()}else pLast=n;
+  if(n-pLast<400){
+    pLast=0;
+    if(S.secret){slog('Doble toque en el título o en el resultado: bloqueado por el modo secreto');return}
+    S.pairsOn=!S.pairsOn;persist();renderPDot();slog('No juntar '+(S.pairsOn?'activado':'desactivado')+' (doble toque)');
+  }else pLast=n;
 }
 function renderPDot(){$('#pDot').classList.toggle('on',!!S.pairsOn)}
 (function(){
@@ -731,18 +794,29 @@ function renderPDot(){$('#pDot').classList.toggle('on',!!S.pairsOn)}
 // pero los bloqueos siguen funcionando. Las marcas ya hechas se quedan; solo que la derecha de GIRAR deja de usarlas.
 // Abrir el menú: tecla J (ordenador) · móvil: doble toque rápido en 🔊 y, justo después, doble toque rápido en el título.
 const MUTE_DT=200, TITLE_DT=200, GAP_MAX=500; // milisegundos (entre los dos toques de cada doble toque · pausa entre los dos dobles toques)
-function secretMenuOpen(){return !$('#modal').classList.contains('hidden')&&!!$('#sCheck')}
+function secretMenuOpen(){return !$('#modal').classList.contains('hidden')&&!!$('#mTabs')}
+function tabMode(body){
+  body.innerHTML=`<h2>Modo secreto</h2>
+    <label class="chk"><input type="checkbox" id="sCheck"${S.secret?' checked':''}><span>Activar el modo secreto</span></label>
+    <p class="muted" style="margin:0 0 14px">Con el modo secreto no se puede cambiar nada de lo escondido. Los bloqueos siguen funcionando.</p>
+    <label class="lbl">No juntar</label>
+    <div id="sRulesBox"></div>`;
+  const box=$('#sRulesBox',body);
+  mountRules(box,!!S.secret);
+  $('#sCheck',body).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();slog('Modo secreto '+(S.secret?'activado':'desactivado'));mountRules(box,S.secret)};
+}
 function openSecretMenu(){
   openModal(sh=>{
-    sh.innerHTML=`<h2>Modo secreto</h2>
-      <label class="chk"><input type="checkbox" id="sCheck"${S.secret?' checked':''}><span>Activar el modo secreto</span></label>
-      <p class="muted" style="margin:0 0 14px">Con el modo secreto no se puede cambiar nada de lo escondido. Los bloqueos siguen funcionando.</p>
-      <label class="lbl">No juntar</label>
-      <div id="sRulesBox"></div>`;
-    const box=$('#sRulesBox',sh);
-    mountRules(box,!!S.secret);
-    $('#sCheck',sh).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();mountRules(box,S.secret)};
-  },{centered:true});
+    sh.innerHTML=`<div class="seg" id="mTabs"><button data-t="modo">Modo</button><button data-t="registro">Registro</button><button data-t="actividad">Actividad</button></div><div class="tabbody" id="mBody"></div>`;
+    const body=$('#mBody',sh);
+    const show=t=>{
+      $$('#mTabs button',sh).forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+      body.innerHTML='';
+      if(t==='registro')tabLog(body);else if(t==='actividad')tabActivity(body);else tabMode(body);
+    };
+    $$('#mTabs button',sh).forEach(b=>b.onclick=()=>{sfx.click();show(b.dataset.t)});
+    show('modo');
+  },{centered:true,silent:true}); // el propio menú secreto no se apunta en el registro secreto
 }
 // ordenador: tecla J
 document.addEventListener('keydown',e=>{
@@ -778,7 +852,7 @@ document.addEventListener('keydown',e=>{
 })();
 
 /* ---------- modal y avisos ---------- */
-let modalOnClose=null;
+let modalOnClose=null,modalName='';
 function openModal(build,opts){
   opts=opts||{};
   const m=$('#modal'),sh=$('#sheet');
@@ -787,13 +861,15 @@ function openModal(build,opts){
   m.dataset.dismiss=opts.dismiss===false?'':'1';
   modalOnClose=opts.onClose||null;
   build(sh);
+  modalName=opts.silent?'':String(opts.name||(sh.querySelector('h2')||{}).textContent||'Menú').trim();
+  if(modalName)slog('Menú abierto: '+modalName);
   m.classList.remove('hidden');
 }
 function closeModal(){
   const m=$('#modal');m.classList.add('hidden');$('#sheet').innerHTML='';
   const f=modalOnClose;modalOnClose=null;if(f)f();
 }
-$('#modal').addEventListener('click',e=>{if(e.target.id==='modal'&&e.currentTarget.dataset.dismiss)closeModal()});
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal'&&e.currentTarget.dataset.dismiss){if(modalName)slog('Tocó fuera y cerró el menú «'+modalName+'»');closeModal()}});
 let toastT=null;
 function toast(msg){
   let t=$('.toast');if(!t){t=h('<div class="toast"></div>');document.body.appendChild(t)}
@@ -802,19 +878,22 @@ function toast(msg){
 
 /* ---------- arranque ---------- */
 function renderMute(){$('#muteBtn').textContent=S.muted?'🔇':'🔊'}
-// un toque: sonido sí/no · dos toques seguidos: abre el registro (el sonido queda como estaba)
-let lastMute=0;
+// un toque: sonido sí/no · dos toques seguidos (<0,2 s): el sonido queda como estaba (es parte del gesto del menú secreto)
+let lastMute=0,muteT=null;
 $('#muteBtn').onclick=()=>{
   const n=Date.now();S.muted=!S.muted;persist();renderMute();
-  if(n-lastMute<200){lastMute=0;openLog();return}
+  clearTimeout(muteT);
+  if(n-lastMute<200){lastMute=0;return}
   lastMute=n;sfx.click();
+  muteT=setTimeout(()=>slog('Sonido '+(S.muted?'desactivado':'activado')),260);
 };
 
 let rsT=null;
 window.addEventListener('resize',()=>{clearTimeout(rsT);rsT=setTimeout(redrawVisible,120)});
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawVisible);
 
-renderMute();renderPDot();renderBot();renderLog();resumePending();
+document.addEventListener('visibilitychange',()=>slog(document.hidden?'App en segundo plano':'App en primer plano'));
+renderMute();renderPDot();renderBot();renderLog();slog('App abierta');resumePending();
 })();
 </script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}</script>
