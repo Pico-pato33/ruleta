@@ -661,9 +661,7 @@ function exportText(list){
 // Pestaña "Registro" del menú secreto (antes se abría con doble toque en 🔊)
 function tabLog(body){
   const fresh=S.log.filter(e=>e.t>S.lastExport);
-  body.innerHTML=`<h2>Registro</h2>
-    <div class="row"><button class="btn primary" id="lAll">📝 Copiar todo</button><button class="btn" id="lNew" ${fresh.length?'':'disabled'}>Copiar lo nuevo (${fresh.length})</button></div>
-    <p class="muted" style="margin:8px 0 0">Luego abre Notas, crea una nota y pega.</p>
+  body.innerHTML=`<div class="row"><button class="btn primary" id="lAll">📝 Copiar todo</button><button class="btn" id="lNew" ${fresh.length?'':'disabled'}>Copiar lo nuevo (${fresh.length})</button></div>
     <div class="log" id="logList"></div>
     <button class="btn danger block" id="lClear">Borrar registro</button>`;
   renderLog();
@@ -686,9 +684,7 @@ function tabLog(body){
 function fmtFull(t){const d=new Date(t);return dm(t)+' '+d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}
 // Pestaña "Actividad": el registro secreto, con su botón para activarlo o desactivarlo
 function tabActivity(body){
-  body.innerHTML=`<h2>Registro secreto</h2>
-    <label class="chk"><input type="checkbox" id="slCheck"${S.slogOn?' checked':''}><span>Registrar todo lo que se hace</span></label>
-    <p class="muted" style="margin:0 0 4px">Apunta los menús que se abren, quién sale, los rechazos y los cambios de lo escondido. Se guarda solo en este móvil.</p>
+  body.innerHTML=`<label class="chk"><input type="checkbox" id="slCheck"${S.slogOn?' checked':''}><span>Registro</span></label>
     <div class="row"><button class="btn primary" id="slCopy">📝 Copiar todo</button><button class="btn danger" id="slClear">Borrar</button></div>
     <div class="log" id="slList"></div>`;
   const list=$('#slList',body);
@@ -803,11 +799,8 @@ function marksFlush(){if(marksT){clearTimeout(marksT);marksT=null;toggleMarksFea
 const MUTE_DT=200, TITLE_DT=200, GAP_MAX=500; // milisegundos (entre los dos toques de cada doble toque · pausa entre los dos dobles toques)
 function secretMenuOpen(){return !$('#modal').classList.contains('hidden')&&!!$('#mTabs')}
 function tabMode(body){
-  body.innerHTML=`<h2>Modo secreto</h2>
-    <label class="chk"><input type="checkbox" id="sCheck"${S.secret?' checked':''}><span>Activar el modo secreto</span></label>
-    <p class="muted" style="margin:0 0 14px">Con el modo secreto no se puede cambiar nada de lo escondido. Los bloqueos siguen funcionando.</p>
-    <label class="lbl">No juntar</label>
-    <div id="sRulesBox"></div>`;
+  body.innerHTML=`<label class="chk"><input type="checkbox" id="sCheck"${S.secret?' checked':''}></label>
+    <div id="sRulesBox" style="margin-top:6px"></div>`;
   const box=$('#sRulesBox',body);
   mountRules(box,!!S.secret);
   $('#sCheck',body).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();slog('Modo secreto '+(S.secret?'activado':'desactivado'));renderMarksDot();mountRules(box,S.secret)};
