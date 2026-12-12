@@ -177,6 +177,9 @@ select.inp{appearance:none;-webkit-appearance:none}
 .tabbody .log{max-height:40vh;overflow:auto}
 .slrow{display:flex;gap:10px;align-items:baseline;font-size:14px;padding:7px 10px;border-radius:10px;background:var(--card2)}
 .slt{color:var(--mut);font-size:12px;white-space:nowrap;flex:none}
+#mDot{display:inline-block;width:0;height:0;position:relative}
+#mDot::after{content:"";position:absolute;left:10px;top:-13px;width:8px;height:8px;border-radius:50%;background:var(--card);visibility:hidden}
+#mDot.on::after{visibility:visible}
 </style>
 </head>
 <body>
@@ -193,7 +196,7 @@ select.inp{appearance:none;-webkit-appearance:none}
     <div id="botGame" hidden>
       <div class="score" id="score"></div>
       <div class="grid c1" id="botGrid"></div>
-      <button class="spin lock" id="spinBot">GIRAR</button>
+      <button class="spin lock" id="spinBot">GIRAR<span id="mDot"></span></button>
       <div class="row">
         <button class="btn lock" id="bUndo">↩️ Deshacer rechazo</button>
         <button class="btn lock" id="bRej">✏️ Rechazos</button>
@@ -220,7 +223,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 
 /* ---------- estado ---------- */
 function defaultState(){return{
-  games:[],muted:false,log:[],bot:null,pairs:[],pairsOn:true,secret:false,slogOn:true,lastExport:0,
+  games:[],muted:false,log:[],bot:null,pairs:[],pairsOn:true,secret:false,slogOn:true,marksOn:true,lastExport:0,
   botLast:{n:1,wheels:[{name:'Ruleta 1',players:'',rej:2},{name:'Ruleta 2',players:'',rej:5}]}
 }}
 const KEY='ruleta_app_v1';
@@ -538,8 +541,8 @@ function askWho(res,entry){
 }
 $('#spinBot').onclick=e=>{
   const right=rightHalf(e);
-  slog('GIRAR '+(right?(S.secret?'(derecha; el modo secreto ignora las marcas)':'(derecha: usa las marcas)'):'(izquierda: normal)'));
-  spinBot(right&&!S.secret);
+  slog('GIRAR '+(!right?'(izquierda: normal)':S.secret?'(derecha; el modo secreto ignora las marcas)':!S.marksOn?'(derecha; marcas desactivadas: giro normal)':'(derecha: usa las marcas)'));
+  spinBot(right&&!S.secret&&!!S.marksOn);
 };
 // rechazos totales de cada persona (puede cambiarse a mitad de partida)
 function tot(p,w){return p.tot!=null?p.tot:w.max}
@@ -778,6 +781,19 @@ function pairsTap(){
   }else pLast=n;
 }
 function renderPDot(){$('#pDot').classList.toggle('on',!!S.pairsOn)}
+// puntito a la derecha de GIRAR: se ve si la derecha del botón usa las marcas (con el modo secreto no las usa)
+function renderMarksDot(){const d=$('#mDot');if(d)d.classList.toggle('on',!!S.marksOn&&!S.secret)}
+// doble toque en 🔊 = activa/desactiva la derecha de GIRAR. Se aplica un momento después, por si en realidad
+// era el principio del gesto que abre el menú secreto (en ese caso no cambia nada)
+let marksT=null,muteDoubleUntil=0;
+function toggleMarksFeature(){
+  if(S.secret){slog('Doble toque en 🔊: bloqueado por el modo secreto');return}
+  S.marksOn=!S.marksOn;persist();renderMarksDot();
+  slog('Derecha de GIRAR (marcas) '+(S.marksOn?'activada':'desactivada')+' (doble toque en 🔊)');
+}
+function marksLater(ms){clearTimeout(marksT);marksT=setTimeout(()=>{marksT=null;toggleMarksFeature()},ms)}
+function marksCancel(){clearTimeout(marksT);marksT=null}
+function marksFlush(){if(marksT){clearTimeout(marksT);marksT=null;toggleMarksFeature()}}
 (function(){
   const title=$('#title');let lp=null,wasLong=false;
   title.addEventListener('pointerdown',()=>{wasLong=false;clearTimeout(lp);lp=setTimeout(()=>{wasLong=true;if(!spinning&&$('#modal').classList.contains('hidden'))openRules()},1200)});
@@ -803,7 +819,7 @@ function tabMode(body){
     <div id="sRulesBox"></div>`;
   const box=$('#sRulesBox',body);
   mountRules(box,!!S.secret);
-  $('#sCheck',body).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();slog('Modo secreto '+(S.secret?'activado':'desactivado'));mountRules(box,S.secret)};
+  $('#sCheck',body).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();slog('Modo secreto '+(S.secret?'activado':'desactivado'));renderMarksDot();mountRules(box,S.secret)};
 }
 function openSecretMenu(){
   openModal(sh=>{
@@ -834,15 +850,22 @@ document.addEventListener('keydown',e=>{
   document.addEventListener('pointerdown',e=>{
     if(e.pointerType==='mouse'&&e.button!==0)return;
     const n=performance.now(),x=e.clientX,y=e.clientY;
-    if(hit($('#muteBtn'),x,y,4)){st=(st===1&&n-last<MUTE_DT)?2:1;last=n;return}
+    if(hit($('#muteBtn'),x,y,4)){
+      if(st===2)marksFlush();
+      const dbl=st===1&&n-last<MUTE_DT;
+      st=dbl?2:1;last=n;
+      if(dbl){muteDoubleUntil=n+600;marksLater(GAP_MAX+40)}
+      return;
+    }
     if(hit($('#title'),x,y,8)){
-      if(st===2&&n-last<=GAP_MAX){st=3;last=n;swallow=n+600;e.stopPropagation();return}
+      if(st===2&&n-last<=GAP_MAX){st=3;last=n;swallow=n+600;marksLater(TITLE_DT+40);e.stopPropagation();return}
       if(st===3&&n-last<TITLE_DT){
         st=0;swallow=n+600;e.stopPropagation();
-        if(!spinning){ensureAudio();openSecretMenu()}
+        if(!spinning){marksCancel();ensureAudio();openSecretMenu()}else marksFlush();
         return;
       }
     }
+    if(st===2||st===3)marksFlush();
     st=0;
   },true);
   // los toques del título que forman parte del gesto no hacen nada más (ni cierran el registro, ni activan No juntar)
@@ -878,13 +901,13 @@ function toast(msg){
 
 /* ---------- arranque ---------- */
 function renderMute(){$('#muteBtn').textContent=S.muted?'🔇':'🔊'}
-// un toque: sonido sí/no · dos toques seguidos (<0,2 s): el sonido queda como estaba (es parte del gesto del menú secreto)
-let lastMute=0,muteT=null;
+// un toque: sonido sí/no · dos toques seguidos (<0,2 s): el sonido queda como estaba y se activa/desactiva la derecha de GIRAR
+let muteT=null;
 $('#muteBtn').onclick=()=>{
-  const n=Date.now();S.muted=!S.muted;persist();renderMute();
+  S.muted=!S.muted;persist();renderMute();
   clearTimeout(muteT);
-  if(n-lastMute<200){lastMute=0;return}
-  lastMute=n;sfx.click();
+  if(performance.now()<muteDoubleUntil){muteDoubleUntil=0;return}
+  sfx.click();
   muteT=setTimeout(()=>slog('Sonido '+(S.muted?'desactivado':'activado')),260);
 };
 
@@ -893,7 +916,7 @@ window.addEventListener('resize',()=>{clearTimeout(rsT);rsT=setTimeout(redrawVis
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawVisible);
 
 document.addEventListener('visibilitychange',()=>slog(document.hidden?'App en segundo plano':'App en primer plano'));
-renderMute();renderPDot();renderBot();renderLog();slog('App abierta');resumePending();
+renderMute();renderPDot();renderMarksDot();renderBot();renderLog();slog('App abierta');resumePending();
 })();
 </script>
 <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}</script>
