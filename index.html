@@ -476,8 +476,8 @@ function spinBot(useMarks){
   const b=S.bot;if(!b)return;
   spinWheels(b.wheels,!!useMarks,res=>{
     b.spins++;persist();
-    const mk=useMarks?b.wheels.flatMap(w=>w.items.filter(i=>marks.has(i.id)).map(i=>i.text)):[];
-    slog('Sale: '+res.map(r=>`${r.wheel.name} → ${r.item.text}`).join(' · ')+(mk.length?` [marcas: ${mk.join(', ')}]`:'')+(blockHit?' [No juntar descartó alguna combinación]':''));
+    const order=b.wheels.map(w=>w.id);
+    slog('Sale '+res.slice().sort((a,c)=>order.indexOf(a.wheel.id)-order.indexOf(c.wheel.id)).map(r=>r.item.text).join(','));
     const entry=addLog('Ruleta',res,'⏳ Pendiente');
     (b.rounds=b.rounds||[]).push({log:entry.id,names:res.map(r=>String(r.item.text).trim()),out:null});
     // se guarda la tirada sin contestar para volver a preguntar si se cierra la app
@@ -511,13 +511,13 @@ function askCumple(res,entry){
       slog('✅ Se cumple: '+who(res));S.bot.done++;entry.out='✅ Cumplido';setRound(entry,'si');persist();renderLog();renderScore();
       sfx.yes();vibrate(30);closeModal();
     };
-    $('.no',sh).onclick=()=>{slog('Pulsó No (no se cumple) → ¿quién lo cancela?');sfx.no();vibrate([30,40,30]);askWho(res,entry)};
+    $('.no',sh).onclick=()=>{sfx.no();vibrate([30,40,30]);askWho(res,entry)};
     // ✕: quita esta pareja sin gastar rechazos (no cuenta en el resumen ni en las repeticiones)
     $('.xclose',sh).onclick=()=>{
       slog('✕ Quitó la pareja sin gastar rechazo: '+who(res));S.bot.rounds=(S.bot.rounds||[]).filter(x=>x.log!==entry.id);S.bot.pending=null;
       entry.out='✖️ Quitada sin gastar rechazo';entry.r='x';persist();renderLog();sfx.click();closeModal();
     };
-  },{dismiss:false,centered:true});
+  },{dismiss:false,centered:true,silent:true}); // «¿Se cumple?» no se apunta
 }
 function askWho(res,entry){
   openModal(sh=>{
@@ -541,7 +541,7 @@ function askWho(res,entry){
 }
 $('#spinBot').onclick=e=>{
   const right=rightHalf(e);
-  slog('GIRAR '+(!right?'(izquierda: normal)':S.secret?'(derecha; el modo secreto ignora las marcas)':!S.marksOn?'(derecha; marcas desactivadas: giro normal)':'(derecha: usa las marcas)'));
+  slog(right?'Girar dcha':'Girar izda');
   spinBot(right&&!S.secret&&!!S.marksOn);
 };
 // rechazos totales de cada persona (puede cambiarse a mitad de partida)
@@ -781,7 +781,7 @@ let marksT=null,muteDoubleUntil=0;
 function toggleMarksFeature(){
   if(S.secret){slog('Doble toque en 🔊: bloqueado por el modo secreto');return}
   S.marksOn=!S.marksOn;persist();renderMarksDot();
-  slog('Derecha de GIRAR (marcas) '+(S.marksOn?'activada':'desactivada')+' (doble toque en 🔊)');
+  slog('doble toque en 🔊');
 }
 function marksLater(ms){clearTimeout(marksT);marksT=setTimeout(()=>{marksT=null;toggleMarksFeature()},ms)}
 function marksCancel(){clearTimeout(marksT);marksT=null}
