@@ -177,16 +177,16 @@ select.inp{appearance:none;-webkit-appearance:none}
 .tabbody .log{max-height:40vh;overflow:auto}
 .slrow{display:flex;gap:10px;align-items:baseline;font-size:14px;padding:7px 10px;border-radius:10px;background:var(--card2)}
 .slt{color:var(--mut);font-size:12px;white-space:nowrap;flex:none}
-#mDot{display:inline-block;width:0;height:0;position:relative}
-#mDot::after{content:"";position:absolute;left:10px;top:-13px;width:8px;height:8px;border-radius:50%;background:var(--card);visibility:hidden}
-#mDot.on::after{visibility:visible}
+.topr{position:relative;display:flex;align-items:center}
+#mDot{position:absolute;left:100%;top:50%;width:7px;height:7px;margin:-3px 0 0 3px;border-radius:50%;background:var(--card);visibility:hidden}
+#mDot.on{visibility:visible}
 </style>
 </head>
 <body>
 <header>
   <div class="top">
     <h1 id="title"><span id="pDot"></span>Ruleta</h1>
-    <button class="iconbtn" id="muteBtn" aria-label="Sonido">🔊</button>
+    <div class="topr"><button class="iconbtn" id="muteBtn" aria-label="Sonido">🔊</button><span id="mDot"></span></div>
   </div>
 </header>
 
@@ -196,7 +196,7 @@ select.inp{appearance:none;-webkit-appearance:none}
     <div id="botGame" hidden>
       <div class="score" id="score"></div>
       <div class="grid c1" id="botGrid"></div>
-      <button class="spin lock" id="spinBot">GIRAR<span id="mDot"></span></button>
+      <button class="spin lock" id="spinBot">GIRAR</button>
       <div class="row">
         <button class="btn lock" id="bUndo">↩️ Deshacer rechazo</button>
         <button class="btn lock" id="bRej">✏️ Rechazos</button>
@@ -765,10 +765,6 @@ function mountRules(box,locked){
   };
   draw();
 }
-function openRules(){
-  if(S.secret){slog('Pulsación larga en el título: bloqueada por el modo secreto');return}
-  openModal(sh=>mountRules(sh,false),{centered:true,name:'No juntar (editor)'});
-}
 // puntito del color de las tarjetas a la izquierda del título = No juntar activado
 let pLast=0;
 function pairsTap(){
@@ -795,14 +791,9 @@ function marksLater(ms){clearTimeout(marksT);marksT=setTimeout(()=>{marksT=null;
 function marksCancel(){clearTimeout(marksT);marksT=null}
 function marksFlush(){if(marksT){clearTimeout(marksT);marksT=null;toggleMarksFeature()}}
 (function(){
-  const title=$('#title');let lp=null,wasLong=false;
-  title.addEventListener('pointerdown',()=>{wasLong=false;clearTimeout(lp);lp=setTimeout(()=>{wasLong=true;if(!spinning&&$('#modal').classList.contains('hidden'))openRules()},1200)});
-  ['pointerup','pointerleave','pointercancel'].forEach(ev=>title.addEventListener(ev,()=>clearTimeout(lp)));
+  const title=$('#title');
   title.addEventListener('contextmenu',e=>e.preventDefault());
-  title.addEventListener('click',()=>{
-    if(wasLong){wasLong=false;return}
-    pairsTap();
-  });
+  title.addEventListener('click',()=>pairsTap());
 })();
 
 /* ---------- Modo secreto (menú escondido) ---------- */
