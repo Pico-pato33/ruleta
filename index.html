@@ -226,7 +226,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 
 /* ---------- estado ---------- */
 function defaultState(){return{
-  games:[],muted:false,log:[],bot:null,pairs:[],pairsOn:true,secret:false,slogOn:true,marksOn:true,lastExport:0,
+  games:[],muted:false,log:[],bot:null,pairs:[],pairsOn:true,secret:false,slogOn:true,marksOn:true,lastExport:0,cool:0,lim:0,voice:false,
   botLast:{n:1,wheels:[{name:'Ruleta 1',players:'',rej:2},{name:'Ruleta 2',players:'',rej:5}]}
 }}
 const KEY='ruleta_app_v1';
@@ -342,11 +342,20 @@ function setResult(id,text,color,anim){
 /* ---------- giro ---------- */
 function curIndex(rot,n){const a=((-rot)%TAU+TAU)%TAU;return Math.floor(a/(TAU/n))%n}
 const norm=it=>String(it.text||'').trim().toLowerCase();
+// cooldown y límite de veces que dos personas salen juntas (0 = sin límite)
+let relax=false; // true si no queda ninguna combinación que los cumpla
+function pairFree(a,b){
+  if(relax||!S.bot)return true;
+  const has=r=>{const n=r.names.map(x=>x.toLowerCase());return n.includes(a)&&n.includes(b)},rs=S.bot.rounds||[];
+  if(S.cool&&rs.slice(-S.cool).some(has))return false;
+  return!(S.lim&&rs.filter(has).length>=S.lim);
+}
 function comboOk(items,botella){
   for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
     const a=norm(items[i]),b=norm(items[j]);
     if(botella&&a&&a===b)return false;
     if(S.pairsOn&&S.pairs.some(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a))){blockHit=true;return false}
+    if(botella&&!pairFree(a,b))return false;
   }
   return true;
 }
@@ -363,7 +372,11 @@ function chooseCombo(wheels,useMarks){
     const bt=k=>{if(k===c.length)return true;for(const i of sh[k]){cur.length=k;cur[k]=i;if(comboOk(items(cur),botella)&&bt(k+1))return true}return false};
     return bt(0)?cur.slice():null;
   };
-  return tryPool(pool)||(useMarks?tryPool(all):null)||all.map(a=>a[rand(a.length)]);
+  const find=()=>tryPool(pool)||(useMarks?tryPool(all):null);
+  relax=false;
+  let res=find();
+  if(!res){relax=true;res=find();relax=false}
+  return res||all.map(a=>a[rand(a.length)]);
 }
 function spinWheels(wheels,useMarks,done){
   if(spinning)return;
@@ -475,6 +488,11 @@ function renderScore(){
   }</div>`).join('')+`<div class="stats" style="grid-column:1/-1">✅ ${b.done} cumplidos · ❌ ${b.rejected} rechazados</div>`;
   $('#bUndo').disabled=!b.history.length;
 }
+function speak(text){
+  if(!S.voice||S.muted||!window.speechSynthesis)return;
+  const u=new SpeechSynthesisUtterance(text);u.lang='es-ES';
+  speechSynthesis.cancel();speechSynthesis.speak(u);
+}
 function spinBot(useMarks){
   const b=S.bot;if(!b)return;
   spinWheels(b.wheels,!!useMarks,res=>{
@@ -485,6 +503,7 @@ function spinBot(useMarks){
     (b.rounds=b.rounds||[]).push({log:entry.id,names:res.map(r=>String(r.item.text).trim()),out:null});
     // se guarda la tirada sin contestar para volver a preguntar si se cierra la app
     b.pending={log:entry.id,picks:res.map(r=>({w:r.wheel.id,p:r.item.id}))};persist();
+    speak(res.map(r=>r.item.text).join(' y '));
     setTimeout(()=>askCumple(res,entry),500);
   });
 }
@@ -814,10 +833,20 @@ const MUTE_DT=200, TITLE_DT=200, GAP_MAX=500; // milisegundos (entre los dos toq
 function secretMenuOpen(){return !$('#modal').classList.contains('hidden')&&!!$('#mTabs')}
 function tabMode(body){
   body.innerHTML=`<label class="chk"><input type="checkbox" id="sCheck"${S.secret?' checked':''}></label>
-    <div id="sRulesBox" style="margin-top:6px"></div>`;
+    <div id="sRulesBox" style="margin-top:6px"></div><div class="cblock" id="sLim"></div>
+    <label class="chk"><input type="checkbox" id="sVoice"${S.voice?' checked':''}>Leer nombres en alto</label>`;
   const box=$('#sRulesBox',body);
   mountRules(box,!!S.secret);
-  $('#sCheck',body).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();slog('Modo secreto '+(S.secret?'activado':'desactivado'));renderMarksDot();mountRules(box,S.secret)};
+  const lim=$('#sLim',body);
+  const drawLim=()=>{
+    lim.classList.toggle('rlocked',!!S.secret);
+    const dis=S.secret?' disabled':'';
+    lim.innerHTML=[['cool','Cooldown (tiradas)'],['lim','Máximo de veces juntos']].map(([k,t])=>`<div class="srow"><span class="sname">${t}</span><div class="stepper"><button data-k="${k}" data-d="-1"${dis}>−</button><b>${S[k]||'No'}</b><button data-k="${k}" data-d="1"${dis}>+</button></div></div>`).join('');
+    $$('button',lim).forEach(bt=>bt.onclick=()=>{const k=bt.dataset.k;S[k]=Math.max(0,Math.min(30,S[k]+ +bt.dataset.d));persist();sfx.click();slog((k==='cool'?'Cooldown: ':'Máximo juntos: ')+S[k]);drawLim()});
+  };
+  drawLim();
+  $('#sVoice',body).onchange=e=>{S.voice=e.target.checked;persist();sfx.click();speak(S.voice?'Voz activada':'')};
+  $('#sCheck',body).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();slog('Modo secreto '+(S.secret?'activado':'desactivado'));renderMarksDot();mountRules(box,S.secret);drawLim()};
 }
 function openSecretMenu(){
   openModal(sh=>{
