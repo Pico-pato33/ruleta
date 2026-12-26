@@ -226,7 +226,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 
 /* ---------- estado ---------- */
 function defaultState(){return{
-  games:[],muted:false,log:[],bot:null,pairs:[],pairsOn:true,secret:false,slogOn:true,marksOn:true,lastExport:0,cool:0,lim:0,voice:false,
+  games:[],muted:false,log:[],bot:null,pairs:[],pairsOn:true,secret:false,slogOn:true,marksOn:true,lastExport:0,cool:0,lim:0,rules:[],voice:false,
   botLast:{n:1,wheels:[{name:'Ruleta 1',players:'',rej:2},{name:'Ruleta 2',players:'',rej:5}]}
 }}
 const KEY='ruleta_app_v1';
@@ -344,11 +344,13 @@ function curIndex(rot,n){const a=((-rot)%TAU+TAU)%TAU;return Math.floor(a/(TAU/n
 const norm=it=>String(it.text||'').trim().toLowerCase();
 // cooldown y límite de veces que dos personas salen juntas (0 = sin límite)
 let relax=false; // true si no queda ninguna combinación que los cumpla
+const ruleOf=(a,b)=>S.rules.find(p=>(p.a===a&&p.b===b)||(p.a===b&&p.b===a));
 function pairFree(a,b){
   if(relax||!S.bot)return true;
   const has=r=>{const n=r.names.map(x=>x.toLowerCase());return n.includes(a)&&n.includes(b)},rs=S.bot.rounds||[];
-  if(S.cool&&rs.slice(-S.cool).some(has))return false;
-  return!(S.lim&&rs.filter(has).length>=S.lim);
+  const{cool,lim}=ruleOf(a,b)||S; // cada pareja puede tener sus propios valores
+  if(cool&&rs.slice(-cool).some(has))return false;
+  return!(lim&&rs.filter(has).length>=lim);
 }
 function comboOk(items,botella){
   for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
@@ -833,7 +835,7 @@ const MUTE_DT=200, TITLE_DT=200, GAP_MAX=500; // milisegundos (entre los dos toq
 function secretMenuOpen(){return !$('#modal').classList.contains('hidden')&&!!$('#mTabs')}
 function tabMode(body){
   body.innerHTML=`<label class="chk"><input type="checkbox" id="sCheck"${S.secret?' checked':''}></label>
-    <div id="sRulesBox" style="margin-top:6px"></div><div class="cblock" id="sLim"></div>
+    <div id="sRulesBox" style="margin-top:6px"></div><div class="cblock" id="sLim"></div><div class="cblock" id="sOne"></div>
     <label class="chk"><input type="checkbox" id="sVoice"${S.voice?' checked':''}>Leer nombres en alto</label>`;
   const box=$('#sRulesBox',body);
   mountRules(box,!!S.secret);
@@ -842,11 +844,33 @@ function tabMode(body){
     lim.classList.toggle('rlocked',!!S.secret);
     const dis=S.secret?' disabled':'';
     lim.innerHTML=[['cool','Cooldown (tiradas)'],['lim','Máximo de veces juntos']].map(([k,t])=>`<div class="srow"><span class="sname">${t}</span><div class="stepper"><button data-k="${k}" data-d="-1"${dis}>−</button><b>${S[k]||'No'}</b><button data-k="${k}" data-d="1"${dis}>+</button></div></div>`).join('');
-    $$('button',lim).forEach(bt=>bt.onclick=()=>{const k=bt.dataset.k;S[k]=Math.max(0,Math.min(30,S[k]+ +bt.dataset.d));persist();sfx.click();slog((k==='cool'?'Cooldown: ':'Máximo juntos: ')+S[k]);drawLim()});
+    $$('button',lim).forEach(bt=>bt.onclick=()=>{const k=bt.dataset.k;S[k]=Math.max(0,Math.min(30,S[k]+ +bt.dataset.d));persist();sfx.click();slog((k==='cool'?'Cooldown: ':'Máximo juntos: ')+S[k]);drawLim();drawOne()});
   };
   drawLim();
+  // valores propios de una pareja concreta (mandan sobre los generales)
+  const one=$('#sOne',body);
+  let sel=null;
+  const drawOne=()=>{
+    const ws=pairWheels(),L=namesMap(ws[0]||[]),Rm=namesMap(ws[1]||ws[0]||[]);
+    if(!sel)sel=[[...L.keys()][0],[...Rm.keys()][ws[1]?0:1]];
+    const[a,b]=sel,r=ruleOf(a,b),v=r||S,off=S.secret||!a||!b||a===b,dis=off?' disabled':'';
+    one.classList.toggle('rlocked',!!S.secret);
+    const o=(m,x)=>[...m].map(([k,l])=>`<option value="${esc(k)}"${k===x?' selected':''}>${esc(l)}</option>`).join('');
+    one.innerHTML=`<div class="row" style="margin-top:0"><select class="inp"${S.secret?' disabled':''}>${o(L,a)}</select><select class="inp"${S.secret?' disabled':''}>${o(Rm,b)}</select></div>`
+      +[['cool','Cooldown (tiradas)'],['lim','Máximo de veces juntos']].map(([k,t])=>`<div class="srow"><span class="sname">${t}</span><div class="stepper"><button data-k="${k}" data-d="-1"${dis}>−</button><b>${v[k]||'No'}</b><button data-k="${k}" data-d="1"${dis}>+</button></div></div>`).join('')
+      +`<div class="plist">${S.rules.map((p,i)=>`<button class="prow" data-i="${i}"${S.secret?' disabled':''}><span>${esc(p.la)} + ${esc(p.lb)}</span><span>⏳ ${p.cool||'No'} · 🔁 ${p.lim||'No'}</span><span class="px">✕</span></button>`).join('')}</div>`;
+    $$('select',one).forEach((x,i)=>x.onchange=()=>{sel[i]=x.value;drawOne()});
+    $$('.stepper button',one).forEach(bt=>bt.onclick=()=>{
+      let p=ruleOf(a,b);
+      if(!p){p={a,b,la:L.get(a),lb:Rm.get(b),cool:S.cool,lim:S.lim};S.rules.push(p)}
+      const k=bt.dataset.k;p[k]=Math.max(0,Math.min(30,p[k]+ +bt.dataset.d));persist();sfx.click();
+      slog(p.la+' + '+p.lb+(k==='cool'?': cooldown ':': máximo ')+p[k]);drawOne();
+    });
+    $$('.prow',one).forEach(x=>x.onclick=()=>{const p=S.rules.splice(+x.dataset.i,1)[0];persist();if(p)slog(p.la+' + '+p.lb+': vuelve a los valores generales');drawOne()});
+  };
+  drawOne();
   $('#sVoice',body).onchange=e=>{S.voice=e.target.checked;persist();sfx.click();speak(S.voice?'Voz activada':'')};
-  $('#sCheck',body).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();slog('Modo secreto '+(S.secret?'activado':'desactivado'));renderMarksDot();mountRules(box,S.secret);drawLim()};
+  $('#sCheck',body).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();slog('Modo secreto '+(S.secret?'activado':'desactivado'));renderMarksDot();mountRules(box,S.secret);drawLim();drawOne()};
 }
 function openSecretMenu(){
   openModal(sh=>{
