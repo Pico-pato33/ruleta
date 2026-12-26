@@ -130,33 +130,35 @@ select.inp{appearance:none;-webkit-appearance:none}
   #score .dots{gap:2px;flex-wrap:nowrap}
   #score .stats{font-size:13px;margin:0}
 }
+#bSee{display:none}
 /* ---------- pantalla horizontal (móvil girado) ---------- */
 @media (orientation:landscape) and (max-height:560px){
-  :root{--wh:calc(100vh - 232px)}
-  @supports(height:100dvh){:root{--wh:calc(100dvh - 232px)}}
-  header{display:flex;align-items:center;gap:14px;padding:calc(5px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 5px calc(14px + env(safe-area-inset-left))}
+  :root{--wh:calc(100vh - 128px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  @supports(height:100dvh){:root{--wh:calc(100dvh - 128px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}}
+  header{display:flex;align-items:center;gap:14px;padding:calc(4px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 4px calc(14px + env(safe-area-inset-left))}
   .top{margin:0;gap:12px;flex:none}
-  #title{font-size:22px}
-  .iconbtn{width:38px;height:38px}
-  main{max-width:none;padding:8px calc(14px + env(safe-area-inset-right)) 6px calc(14px + env(safe-area-inset-left))}
-  body{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
-  .grid{grid-template-columns:none!important;grid-auto-flow:column;justify-content:center;max-width:none!important;margin:0!important;gap:10px}
+  #title{font-size:20px}
+  .iconbtn{width:36px;height:36px}
+  main{max-width:none;padding:6px calc(10px + env(safe-area-inset-right)) 4px calc(10px + env(safe-area-inset-left))}
+  body{padding-bottom:calc(4px + env(safe-area-inset-bottom))}
+  .grid{grid-template-columns:none!important;grid-auto-flow:column;justify-content:center;align-content:center;max-width:none!important;margin:0!important;gap:10px}
   .card{padding:6px 10px 4px}
-  .whead{margin-bottom:4px;min-height:28px}
+  .whead{margin-bottom:6px;min-height:22px}
   .result{margin-top:2px;min-height:24px;font-size:16px}
   .grid.c1 .card,.grid.c2 .card{width:calc(var(--wh) + 20px)}
-  .spin{margin:0;max-width:none;width:100%;padding:12px;font-size:20px;letter-spacing:3px}
-  #botGame:not([hidden]){display:grid;grid-template-columns:minmax(150px,210px) 1fr;grid-template-rows:1fr auto;grid-template-areas:"score grid" "row spin";gap:8px 10px}
-  #score{grid-area:score;margin:0;max-height:calc(100vh - 140px);overflow:auto;align-content:start;gap:6px}
-  #score.two{grid-template-columns:1fr}
-  #score .sblock{padding:8px 10px}
-  #score .srow{padding:3px 0;font-size:14px}
+  .spin{margin:0;max-width:none;width:100%;padding:22px 4px;font-size:20px;letter-spacing:2px}
+  /* ruletas a toda la altura y los botones en una columna a la derecha */
+  #botGame:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 128px;grid-template-rows:auto 1fr auto;grid-template-areas:"grid see" "grid row" "grid spin";gap:8px 10px}
+  #score{display:none!important}
   #botGrid{grid-area:grid}
+  #bSee{display:block;grid-area:see;padding:12px 4px;font-size:14px}
   #spinBot{grid-area:spin}
-  #botGame>.row{grid-area:row;margin:0;gap:6px}
+  #botGame>.row{grid-area:row;margin:0;gap:6px;flex-direction:column;align-items:stretch;justify-content:center}
+  #botGame>.row>*{flex:none}
   #botGame>.row .btn{padding:8px 4px;font-size:12px}
-  #botGrid.c1 .card{width:min(calc(var(--wh) + 20px),calc(100vw - 300px))}
-  #botGrid.c2 .card{width:min(calc(var(--wh) + 20px),calc((100vw - 320px)/2))}
+  #botGrid.c1 .card{width:min(calc(var(--wh) + 20px),calc(100vw - 180px))}
+  #botGrid.c2 .card{width:min(calc(var(--wh) + 20px),calc((100vw - 190px - env(safe-area-inset-left) - env(safe-area-inset-right))/2))}
+  .seegrid.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   #botSetup .panel{max-width:640px;margin:0 auto}
   .sheet{max-height:92vh}
   .big{font-size:24px;margin:8px 0 4px}
@@ -196,6 +198,7 @@ select.inp{appearance:none;-webkit-appearance:none}
     <div id="botGame" hidden>
       <div class="score" id="score"></div>
       <div class="grid c1" id="botGrid"></div>
+      <button class="btn lock" id="bSee">👀 Ver rechazos</button>
       <button class="spin lock" id="spinBot">GIRAR</button>
       <div class="row">
         <button class="btn lock" id="bUndo">↩️ Deshacer rechazo</button>
@@ -543,6 +546,17 @@ $('#spinBot').onclick=e=>{
   const right=rightHalf(e);
   slog(right?'Girar dcha':'Girar izda');
   spinBot(right&&!S.secret&&!!S.marksOn);
+};
+// en horizontal: ver (sin editar) los rechazos que le quedan a cada uno
+$('#bSee').onclick=()=>{
+  const b=S.bot;if(!b)return;
+  slog('Ver rechazos');sfx.click();
+  openModal(sh=>{
+    sh.innerHTML=`<h2>Rechazos de cada uno</h2><div class="seegrid${b.wheels.length===2?' two':''}">${b.wheels.map(w=>`<div class="cblock"><div class="shead">${esc(w.name)}</div>${
+      w.items.map(p=>`<div class="srow${p.left===0&&tot(p,w)>0?' out':''}"><span class="sw" style="background:${p.color}"></span><span class="sname">${esc(p.text)}</span><span class="dots">${dotsHtml(p.left,tot(p,w))}</span></div>`).join('')
+    }</div>`).join('')}</div><div class="stats" style="margin-top:8px">✅ ${b.done} cumplidos · ❌ ${b.rejected} rechazados</div><button class="btn primary block" id="seeOk">Cerrar</button>`;
+    $('#seeOk',sh).onclick=closeModal;
+  });
 };
 // rechazos totales de cada persona (puede cambiarse a mitad de partida)
 function tot(p,w){return p.tot!=null?p.tot:w.max}
