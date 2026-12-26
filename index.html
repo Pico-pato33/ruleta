@@ -179,7 +179,9 @@ select.inp{appearance:none;-webkit-appearance:none}
 .tabbody .log{max-height:40vh;overflow:auto}
 .slrow{display:flex;gap:10px;align-items:baseline;font-size:14px;padding:7px 10px;border-radius:10px;background:var(--card2)}
 .slt{color:var(--mut);font-size:12px;white-space:nowrap;flex:none}
-.topr{position:relative;display:flex;align-items:center}
+.topr{position:relative;display:flex;align-items:center;gap:8px}
+#voiceBtn{opacity:.35}
+#voiceBtn.on{opacity:1;background:var(--acc)}
 #mDot{position:absolute;left:100%;top:50%;width:7px;height:7px;margin:-3px 0 0 3px;border-radius:50%;background:var(--card);visibility:hidden}
 #mDot.on{visibility:visible}
 </style>
@@ -188,7 +190,7 @@ select.inp{appearance:none;-webkit-appearance:none}
 <header>
   <div class="top">
     <h1 id="title"><span id="pDot"></span>Ruleta</h1>
-    <div class="topr"><button class="iconbtn" id="muteBtn" aria-label="Sonido">🔊</button><span id="mDot"></span></div>
+    <div class="topr"><button class="iconbtn" id="voiceBtn" aria-label="Leer nombres en alto">🗣️</button><button class="iconbtn" id="muteBtn" aria-label="Sonido">🔊</button><span id="mDot"></span></div>
   </div>
 </header>
 
@@ -495,6 +497,12 @@ function speak(text){
   const u=new SpeechSynthesisUtterance(text);u.lang='es-ES';
   speechSynthesis.cancel();speechSynthesis.speak(u);
 }
+function renderVoice(){const b=$('#voiceBtn');b.classList.toggle('on',!!S.voice);b.setAttribute('aria-pressed',!!S.voice)}
+$('#voiceBtn').onclick=()=>{
+  S.voice=!S.voice;persist();renderVoice();sfx.click();slog('Voz '+(S.voice?'activada':'desactivada'));
+  if(S.voice&&S.muted)toast('Quita el silencio para oír los nombres');else{speak('Voz activada');toast(S.voice?'Leer nombres: sí':'Leer nombres: no')}
+};
+renderVoice();
 function spinBot(useMarks){
   const b=S.bot;if(!b)return;
   spinWheels(b.wheels,!!useMarks,res=>{
@@ -835,8 +843,7 @@ const MUTE_DT=200, TITLE_DT=200, GAP_MAX=500; // milisegundos (entre los dos toq
 function secretMenuOpen(){return !$('#modal').classList.contains('hidden')&&!!$('#mTabs')}
 function tabMode(body){
   body.innerHTML=`<label class="chk"><input type="checkbox" id="sCheck"${S.secret?' checked':''}></label>
-    <div id="sRulesBox" style="margin-top:6px"></div><div class="cblock" id="sLim"></div><div class="cblock" id="sOne"></div>
-    <label class="chk"><input type="checkbox" id="sVoice"${S.voice?' checked':''}>Leer nombres en alto</label>`;
+    <div id="sRulesBox" style="margin-top:6px"></div><div class="cblock" id="sLim"></div><div class="cblock" id="sOne"></div>`;
   const box=$('#sRulesBox',body);
   mountRules(box,!!S.secret);
   const lim=$('#sLim',body);
@@ -869,7 +876,6 @@ function tabMode(body){
     $$('.prow',one).forEach(x=>x.onclick=()=>{const p=S.rules.splice(+x.dataset.i,1)[0];persist();if(p)slog(p.la+' + '+p.lb+': vuelve a los valores generales');drawOne()});
   };
   drawOne();
-  $('#sVoice',body).onchange=e=>{S.voice=e.target.checked;persist();sfx.click();speak(S.voice?'Voz activada':'')};
   $('#sCheck',body).onchange=e=>{S.secret=e.target.checked;persist();sfx.click();slog('Modo secreto '+(S.secret?'activado':'desactivado'));renderMarksDot();mountRules(box,S.secret);drawLim();drawOne()};
 }
 function openSecretMenu(){
