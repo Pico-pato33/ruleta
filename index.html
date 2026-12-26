@@ -575,7 +575,7 @@ $('#bSee').onclick=()=>{
       w.items.map(p=>`<div class="srow${p.left===0&&tot(p,w)>0?' out':''}"><span class="sw" style="background:${p.color}"></span><span class="sname">${esc(p.text)}</span><span class="dots">${dotsHtml(p.left,tot(p,w))}</span></div>`).join('')
     }</div>`).join('')}</div><div class="stats" style="margin-top:8px">✅ ${b.done} cumplidos · ❌ ${b.rejected} rechazados</div><button class="btn primary block" id="seeOk">Cerrar</button>`;
     $('#seeOk',sh).onclick=closeModal;
-  });
+  },{silent:true});
 };
 // rechazos totales de cada persona (puede cambiarse a mitad de partida)
 function tot(p,w){return p.tot!=null?p.tot:w.max}
@@ -865,8 +865,8 @@ function openSecretMenu(){
 document.addEventListener('keydown',e=>{
   if(((e.key||'').toLowerCase())!=='j'||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
   const t=e.target;
-  if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return; // escribiendo nombres: no
   if(secretMenuOpen()){closeModal();return}
+  if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return; // escribiendo nombres: no
   if(spinning||!$('#modal').classList.contains('hidden'))return;
   openSecretMenu();
 });
